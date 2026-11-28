@@ -44,7 +44,7 @@ jobs:
         run: docker build -t cloudpulse-${{ matrix.service }}:ci ./services/${{ matrix.service }}
 
       - name: Run Trivy vulnerability scan (HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: cloudpulse-${{ matrix.service }}:ci
           format: table
