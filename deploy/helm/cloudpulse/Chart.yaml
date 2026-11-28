@@ -1,0 +1,6 @@
+apiVersion: v2
+name: cloudpulse
+description: Production Helm chart for CloudPulse Gateway API & Async Worker with HPA, PDB, NetworkPolicy & Prometheus ServiceMonitor
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

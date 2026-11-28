@@ -1,0 +1,56 @@
+{
+  "title": "CloudPulse — 4 Golden Signals & SLO Overview",
+  "uid": "cloudpulse-slo-golden-signals",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Request Rate (RPS)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        { "expr": "sum by (status) (rate(cloudpulse_http_requests_total[1m]))", "legendFormat": "HTTP {{status}}" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Latency p95 vs 250ms SLO",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum by (le) (rate(cloudpulse_http_request_duration_seconds_bucket[5m])))", "legendFormat": "p95 latency (s)" }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "5xx Error Ratio (%)",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 8 },
+      "targets": [
+        { "expr": "100 * sum(rate(cloudpulse_http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(cloudpulse_http_requests_total[5m])), 1e-9)", "legendFormat": "5xx %" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Redis Job Queue Depth",
+      "type": "gauge",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 8 },
+      "targets": [
+        { "expr": "cloudpulse_queue_depth", "legendFormat": "Queued Jobs" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Worker Throughput & DLQ Count",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 8 },
+      "targets": [
+        { "expr": "rate(cloudpulse_worker_jobs_processed_total[1m])", "legendFormat": "Processed/s" },
+        { "expr": "cloudpulse_worker_jobs_dlq_total", "legendFormat": "DLQ Total" }
+      ]
+    }
+  ]
+}

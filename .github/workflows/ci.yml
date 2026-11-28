@@ -1,0 +1,107 @@
+name: CI — Test, Lint, IaC, Helm & Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python-test-and-lint:
+    name: Python Unit Tests & Ruff Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install linter
+        run: pip install ruff==0.8.4
+
+      - name: Lint Python services
+        run: ruff check services/
+
+      - name: Run Gateway & Worker unit tests
+        run: |
+          python -m unittest discover -s services/gateway-api/tests -v
+          python -m unittest discover -s services/worker/tests -v
+
+  docker-build-and-scan:
+    name: Docker Multi-Stage Build & Trivy Scan
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [gateway-api, worker]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build hardened image
+        run: docker build -t cloudpulse-${{ matrix.service }}:ci ./services/${{ matrix.service }}
+
+      - name: Run Trivy vulnerability scan (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: cloudpulse-${{ matrix.service }}:ci
+          format: table
+          exit-code: "0"
+          severity: HIGH,CRITICAL
+
+  helm-lint:
+    name: Helm Chart Lint & Template Render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: "v3.16.3"
+
+      - name: Lint Helm chart (dev & prod values)
+        run: |
+          helm lint deploy/helm/cloudpulse -f deploy/helm/cloudpulse/values-dev.yaml
+          helm lint deploy/helm/cloudpulse -f deploy/helm/cloudpulse/values-prod.yaml
+          helm template cloudpulse deploy/helm/cloudpulse -f deploy/helm/cloudpulse/values-prod.yaml > /dev/null
+
+  terraform-validate:
+    name: Terraform Format & Validate
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [dev, prod]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive infra/terraform
+
+      - name: Initialize & validate (${{ matrix.env }})
+        working-directory: infra/terraform/environments/${{ matrix.env }}
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+  observability-config-check:
+    name: Validate Prometheus, Alertmanager & Grafana Configs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate YAML & JSON observability configs
+        run: |
+          python3 -c "
+          import json, pathlib, yaml
+          for p in pathlib.Path('observability').rglob('*.yml'):
+              yaml.safe_load(p.read_text(encoding='utf-8'))
+          for p in pathlib.Path('observability').rglob('*.json'):
+              json.loads(p.read_text(encoding='utf-8'))
+          print('All observability configs valid!')
+          "

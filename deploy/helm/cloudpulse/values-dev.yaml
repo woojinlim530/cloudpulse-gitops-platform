@@ -1,0 +1,13 @@
+environment: dev
+
+gateway:
+  replicaCount: 1
+  hpa:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 3
+  pdb:
+    enabled: false
+
+worker:
+  replicaCount: 1

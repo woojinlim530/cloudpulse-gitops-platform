@@ -1,0 +1,57 @@
+environment: dev
+
+serviceAccount:
+  create: true
+  name: cloudpulse-workload
+  annotations: {}
+
+gateway:
+  image:
+    repository: ghcr.io/woojinlim530/cloudpulse-gateway
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+  replicaCount: 2
+  port: 8080
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 65
+    targetMemoryUtilizationPercentage: 75
+  pdb:
+    enabled: true
+    minAvailable: 1
+
+worker:
+  image:
+    repository: ghcr.io/woojinlim530/cloudpulse-worker
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+  replicaCount: 2
+  metricsPort: 9091
+  maxRetries: 3
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+redis:
+  url: "redis://cloudpulse-redis:6379/0"
+
+networkPolicy:
+  enabled: true
+
+serviceMonitor:
+  enabled: true
+  interval: 15s
+  scrapeTimeout: 10s

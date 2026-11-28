@@ -1,0 +1,70 @@
+groups:
+  - name: cloudpulse_slo_burn_rate
+    interval: 30s
+    rules:
+      # Multi-window SLO Error-Budget Burn Rate (99.9% availability target -> 0.001 error budget)
+      # Critical page: 14.4x burn rate (consumes 2% of 30d budget in 1h)
+      - alert: GatewayErrorBudgetBurnCritical
+        expr: |
+          (
+            sum(rate(cloudpulse_http_requests_total{status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(cloudpulse_http_requests_total[5m])), 1e-9)
+          ) > 0.0144
+          and
+          (
+            sum(rate(cloudpulse_http_requests_total{status=~"5.."}[1h]))
+            /
+            clamp_min(sum(rate(cloudpulse_http_requests_total[1h])), 1e-9)
+          ) > 0.0144
+        for: 2m
+        labels:
+          severity: critical
+          slo: availability
+        annotations:
+          summary: "Critical SLO burn rate on CloudPulse Gateway (>14.4x)"
+          description: "5xx error rate exceeds 1.44% across both 5m and 1h windows. See docs/RUNBOOK.md#high-error-budget-burn."
+
+      - alert: GatewayHighLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(cloudpulse_http_request_duration_seconds_bucket[5m]))
+          ) > 0.25
+        for: 5m
+        labels:
+          severity: warning
+          slo: latency
+        annotations:
+          summary: "Gateway p95 latency above 250ms SLO threshold"
+          description: "Observed p95 latency is {{ $value | humanizeDuration }} over 5m. See docs/RUNBOOK.md#latency-spike."
+
+      - alert: WorkerDeadLetterQueueGrowth
+        expr: increase(cloudpulse_worker_jobs_dlq_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          component: worker
+        annotations:
+          summary: "Jobs routed to CloudPulse Dead-Letter Queue"
+          description: "{{ $value }} jobs failed all retries and entered the DLQ in the last 15m."
+
+      - alert: QueueDepthSaturation
+        expr: cloudpulse_queue_depth > 500
+        for: 5m
+        labels:
+          severity: warning
+          component: queue
+        annotations:
+          summary: "Redis job queue depth above 500"
+          description: "Queue backlog is {{ $value }} jobs. Inspect worker HPA scaling and Redis health."
+
+      - alert: GatewayNotReady
+        expr: cloudpulse_gateway_ready == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: gateway
+        annotations:
+          summary: "CloudPulse Gateway readiness probe failing"
+          description: "Gateway instance {{ $labels.instance }} reports ready=0 (draining or Redis unreachable)."

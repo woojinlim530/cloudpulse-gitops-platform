@@ -1,0 +1,64 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cloudpulse
+  namespace: argocd
+spec:
+  description: CloudPulse GitOps Platform workloads (dev & prod)
+  sourceRepos:
+    - https://github.com/woojinlim530/cloudpulse-gitops-platform.git
+  destinations:
+    - namespace: "cloudpulse-*"
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: cloudpulse-environments
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - env: dev
+            namespace: cloudpulse-dev
+            valuesFile: values-dev.yaml
+          - env: prod
+            namespace: cloudpulse-prod
+            valuesFile: values-prod.yaml
+  template:
+    metadata:
+      name: "cloudpulse-{{env}}"
+      labels:
+        app.kubernetes.io/part-of: cloudpulse
+        environment: "{{env}}"
+    spec:
+      project: cloudpulse
+      source:
+        repoURL: https://github.com/woojinlim530/cloudpulse-gitops-platform.git
+        targetRevision: main
+        path: deploy/helm/cloudpulse
+        helm:
+          valueFiles:
+            - values.yaml
+            - "{{valuesFile}}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{namespace}}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - PrunePropagationPolicy=foreground
+          - PruneLast=true
+        retry:
+          limit: 5
+          backoff:
+            duration: 5s
+            factor: 2
+            maxDuration: 3m
